@@ -1,38 +1,79 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
+builder.Services.AddControllers(options =>
+    {
+        // Messages for route/query values like /api/students/abc
+        options.ModelBindingMessageProvider.SetAttemptedValueIsInvalidAccessor(
+            (value, field) => $"{field} must be a valid number");
 
-builder.Services.AddControllers()
+        options.ModelBindingMessageProvider.SetValueMustBeANumberAccessor(
+            field => $"{field} must be a valid number");
+    })
     .ConfigureApiBehaviorOptions(options =>
     {
         options.InvalidModelStateResponseFactory = context =>
         {
-            var message = context.ModelState
+            var first = context.ModelState
                 .Where(e => e.Value?.Errors.Count > 0)
-                .SelectMany(e => e.Value!.Errors)
-                .Select(e => e.ErrorMessage)
-                .FirstOrDefault() ?? "Invalid request";
+                .OrderByDescending(e => e.Key.StartsWith("$")) // JSON type errors first
+                .SelectMany(e => e.Value!.Errors.Select(err => (e.Key, Error: err)))
+                .FirstOrDefault();
+
+            var message = first.Error is null
+                ? "Invalid request"
+                : BuildMessage(first.Key, first.Error);
 
             return new BadRequestObjectResult(ApiResponse<object>.Fail(message));
         };
     });
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
 app.UseHttpsRedirection();
-
 app.UseAuthorization();
-
 app.MapControllers();
-
 app.Run();
+
+static string BuildMessage(string key, ModelError error)
+{
+    // Body is not valid JSON at all
+    if (key == "$")
+        return "Request body is not valid JSON";
+
+    // Type mismatch errors have keys like "$.courseId"
+    if (key.StartsWith("$."))
+    {
+        var field = key[2..];
+        var raw = error.ErrorMessage;
+
+        if (raw.Contains("System.Int32") || raw.Contains("System.Int64") || raw.Contains("System.Int16"))
+            return $"{field} must be a whole number";
+
+        if (raw.Contains("System.Decimal") || raw.Contains("System.Double") || raw.Contains("System.Single"))
+            return $"{field} must be a number";
+
+        if (raw.Contains("System.String"))
+            return $"{field} must be a string";
+
+        if (raw.Contains("System.Boolean"))
+            return $"{field} must be true or false";
+
+        if (raw.Contains("System.DateTime"))
+            return $"{field} must be a valid date";
+
+        return $"{field} has an invalid value";
+    }
+
+    // [Required], [StringLength], route/query errors, etc.
+    return error.ErrorMessage;
+}

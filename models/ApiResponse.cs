@@ -1,4 +1,3 @@
-
 using System.Text.Json.Serialization;
 
 public class ApiResponse<T>
@@ -7,7 +6,6 @@ public class ApiResponse<T>
     public string Message { get; set; } = string.Empty;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public T? Data { get; set; }
-
     public static ApiResponse<T> Ok(T data, string message = "Success") => new()
     {
         Success = true,
@@ -15,15 +13,15 @@ public class ApiResponse<T>
         Data = data
     };
 
-    public static ApiResponse<T> Fail(string message) => new()
+    public static ApiResponse<T> Fail(string message = "Failed") => new()
     {
         Success = false,
-        Message = message
+        Message = message,
     };
-    
-    public static ApiResponse<T> SuccessMessage(string message) => new()
+
+    public static ApiResponse<T> SuccessMessage(string message = "Failed") => new()
     {
-        Success = true,
-        Message = message
+        Success = false,
+        Message = message,
     };
 }
