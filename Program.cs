@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using StudentApi.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -31,6 +32,8 @@ builder.Services.AddControllers(options =>
     });
 
 builder.Services.AddOpenApi();
+
+builder.Services.AddSingleton<IStudentService, StudentService>();
 
 var app = builder.Build();
 
